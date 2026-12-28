@@ -9,7 +9,7 @@ For a high-level, recruiter-facing overview, see **[README.md](README.md)**.
 1. [Overview](#overview)
 2. [Architecture](#architecture)
 3. [Hardware](#hardware)
-4. [Groundwork Before the Capstone](#groundwork-before-the-capstone)
+4. [Groundwork Before SpinDoctor](#groundwork-before-spindoctor)
 5. [Firmware Architecture (STM32 Side)](#firmware-architecture-stm32-side)
 6. [The FFT Detour](#the-fft-detour)
 7. [Hardening Arc](#hardening-arc)
@@ -61,7 +61,7 @@ flowchart TB
 
 ### Why a fan
 
-Access to real industrial rotating equipment for iterative fault-injection testing isn't realistic for a solo capstone project. A table fan provides the same fundamental physics, a rotating mass whose vibration signature changes predictably under imbalance or obstruction, in a form that's safe, cheap to experiment on, and fast to iterate with. The sensor pipeline, model architecture, and edge/cloud split built here transfer directly to a real industrial sensor node; only the physical mounting and fault-injection method would change.
+Access to real industrial rotating equipment for iterative fault-injection testing isn't realistic for a solo personal project. A table fan provides the same fundamental physics, a rotating mass whose vibration signature changes predictably under imbalance or obstruction, in a form that's safe, cheap to experiment on, and fast to iterate with. The sensor pipeline, model architecture, and edge/cloud split built here transfer directly to a real industrial sensor node; only the physical mounting and fault-injection method would change.
 
 ## Architecture
 
@@ -103,7 +103,7 @@ A direct wired UART link (rather than, say, both chips on the same WiFi network 
 | **DHT11** | Digital temperature/humidity sensor |
 | **ESP32-WROOM-32D** (30-pin, CP2102 breakout) | WiFi gateway, cloud integration |
 | **Onboard ST-LINK** | Primary programmer/debugger for all SpinDoctor firmware work, including the stack overflow investigation ([Section 7](#hardening-arc)) |
-| **SEGGER J-Link Pro** | Thread-aware debugging used during pre-capstone bring-up and mini-projects ([Section 4](#groundwork-before-the-capstone)) |
+| **SEGGER J-Link Pro** | Thread-aware debugging used during earlier bring-up and mini-projects ([Section 4](#groundwork-before-spindoctor)) |
 | **Comidox CP317 Logic Analyzer** | Protocol-level verification during bring-up |
 
 ### Physical setup and axis mapping
@@ -146,19 +146,19 @@ RPM sensing was deliberately descoped rather than pursued further: the accelerom
 - **STM32 → ESP32 link**: USART3, **PB10 (TX)** → ESP32 **GPIO16 (RX)**, and **PB11 (RX)** ← ESP32 **GPIO17 (TX)**
   - USART3 was chosen specifically over USART1 to avoid a pin conflict with the Discovery board's onboard audio codec, which shares pins with USART1 in this board's default configuration
 
-## Groundwork Before the Capstone
+## Groundwork Before SpinDoctor
 
-SpinDoctor wasn't the starting point, it was built after a deliberate skill-building phase, kept in a separate practice repository so the capstone repo stays focused and standalone.
+SpinDoctor wasn't the starting point, it was built after a deliberate skill-building phase, kept in a separate practice repository so this repo stays focused and standalone.
 
 ### STM32 and RTOS fundamentals
 
-A series of STM32 practice projects were completed first, covering peripheral-level fundamentals (GPIO, timers, SPI, I2C, UART, ADC/DMA) primarily using the STM32 HAL, followed by a full FreeRTOS curriculum covering task design, synchronization primitives, and **thread-aware debugging using a SEGGER J-Link Pro**, pausing execution and inspecting live task state and call stacks rather than relying on print statements alone. This debugging skill was applied directly during the capstone's own stack overflow investigation ([Section 7](#hardening-arc)), just using the onboard ST-LINK at that stage instead.
+A series of STM32 practice projects were completed first, covering peripheral-level fundamentals (GPIO, timers, SPI, I2C, UART, ADC/DMA) primarily using the STM32 HAL, followed by a full FreeRTOS curriculum covering task design, synchronization primitives, and **thread-aware debugging using a SEGGER J-Link Pro**, pausing execution and inspecting live task state and call stacks rather than relying on print statements alone. This debugging skill was applied directly during SpinDoctor's own stack overflow investigation ([Section 7](#hardening-arc)), just using the onboard ST-LINK at that stage instead.
 
 ### Structured bring-up sequence
 
 Before SpinDoctor integration began, a structured sequence of mini-projects was completed to validate each subsystem in isolation before combining them, sensor bring-up, peripheral drivers, and FreeRTOS subsystem validation, each proven working independently before being integrated into the more complex multi-task system.
 
-This sequencing matters for one reason: every peripheral driver used in SpinDoctor (SPI+DMA, bit-banged timing, interrupt-driven UART) was already validated independently, in isolation, before being integrated into the more complex multi-task FreeRTOS system. When something broke during capstone integration, it was reasonable to assume the bug was in the integration, not in a peripheral driver seeing real hardware for the first time.
+This sequencing matters for one reason: every peripheral driver used in SpinDoctor (SPI+DMA, bit-banged timing, interrupt-driven UART) was already validated independently, in isolation, before being integrated into the more complex multi-task FreeRTOS system. When something broke during integration, it was reasonable to assume the bug was in the integration, not in a peripheral driver seeing real hardware for the first time.
 
 ## Firmware Architecture (STM32 Side)
 
@@ -194,7 +194,7 @@ Before the FreeRTOS scheduler starts, `main()` runs sequentially:
 
 Most of this ordering follows a clear rule: priority is assigned by how time-sensitive the data is. Missing an accelerometer sample corrupts a window and potentially the classification, so AccelTask runs highest. Temperature is slow-moving, informational context, so DHT11Task runs lowest.
 
-**One inconsistency worth naming honestly:** the watchdog pattern from earlier practice work was explicitly designed with the watchdog task running at a *higher* priority than the tasks it's meant to catch, the reasoning being that a runaway task at equal or higher priority could starve the watchdog out entirely, defeating its purpose. In SpinDoctor, `WatchdogTask` ended up at `osPriorityLow`, tied with `DHT11Task`, contradicting that earlier principle. This wasn't a deliberate re-decision, it's a byproduct of assigning the other four tasks their priorities first and the watchdog landing wherever was left. It currently works because no task in this system has actually starved the scheduler long enough to expose the gap, but it's a known latent risk, and the honest fix would be raising `WatchdogTask` above every worker task it's meant to protect against.
+**Why the watchdog runs at low priority:** `WatchdogTask` runs at `osPriorityLow`, tied with `DHT11Task`. An earlier version of this document called that a mistake and said the watchdog should run above the tasks it protects against. That was wrong. The low priority is what makes it useful: if any higher-priority task runs away and starves the scheduler, `WatchdogTask` stops running, the refresh stops, and the IWDG resets the chip. At the highest priority it would keep refreshing while the workers hung. What this design does not catch is a single blocked task, because `WatchdogTask` refreshes without checking on the others. See [Section 15](#known-limitations-and-whats-left).
 
 ### How a sample actually moves through the system
 
@@ -269,7 +269,7 @@ A menu-driven UART capture system runs on `CaptureTask`: send two characters to 
 
 Once real capture volume started flowing, a serious timing bug appeared: transmitting a row over UART DMA takes real wall-clock time, and the 400Hz accelerometer fill rate can produce the *next* complete window before the *current* row has finished transmitting, if both share the same buffer, the row gets corrupted mid-transmission.
 
-Root-caused and fixed with a **4-way row-buffer ping-pong**, a buffer actively being transmitted is never the same one being written into next, plus a bump to **460800 baud** to shrink the wire-time bottleneck that was making the race easy to hit in the first place.
+Root-caused and fixed with a **4-way row-buffer ping-pong**, a buffer actively being transmitted is never the same one being written into next, plus a temporary bump to **460800 baud** during capture work, to shrink the wire-time bottleneck that was making the race easy to hit in the first place. The committed firmware runs this port at 115200 baud.
 
 ### Training matrix and cleaning
 
@@ -598,9 +598,9 @@ The classifier settled on `obstruction` as its answer, but at a meaningfully **l
 
 The deployed `call_gemini()` sends a bare three-field prompt (`fault_class`, `confidence`, `temp_c`) rather than the richer, evidence-grounded design worked out and validated earlier in the project (per-axis vibration data, RPM, confidence breakdown, trend history, an explicit system-instructions field with grounding rules). This is the single most concrete, well-scoped piece of unfinished work in the system: the STM32 already computes richer per-axis data, and the Apps Script `Live` tab already stores it, so closing this gap is a matter of extending `call_gemini()`'s request body and adding a `system_instruction` field, not building new infrastructure. See [Section 12](#cloud-integration-gemini--apps-script--sheets) for the full detail.
 
-### WatchdogTask priority
+### Watchdog does not detect a single blocked task
 
-`WatchdogTask` runs at `osPriorityLow`, tied with `DHT11Task`, contradicting an explicit principle from earlier practice work that a watchdog should run at a *higher* priority than the tasks it's meant to catch, otherwise a sufficiently misbehaving task could starve the watchdog itself out. This wasn't a deliberate re-decision, it's a byproduct of how priorities landed while assigning the other four tasks ([Section 5](#firmware-architecture-stm32-side)). It currently works because no task in the deployed system has actually starved the scheduler long enough to expose the gap, but it's a known, latent risk rather than a resolved one.
+`WatchdogTask` refreshes the IWDG every 500ms without checking whether the worker tasks are still making progress. A task that starves the scheduler triggers a reset, because `WatchdogTask` runs at low priority and stops getting CPU time ([Section 5](#firmware-architecture-stm32-side)). A task that blocks forever does not, because the scheduler and `WatchdogTask` keep running. The planned fix is a check-in bit per worker, with the refresh allowed only when every bit has been set since the last one.
 
 ### CNN inference time not independently measured
 
@@ -616,11 +616,11 @@ A few items that might look like open limitations at first glance are, as of [Se
 ### Deliberately out of scope
 
 - **RPM sensing via Hall sensor and Timer Input Capture** was built, worked correctly in isolation, and was deliberately descoped after the magnet needed for reliable detection introduced a real, physically significant rotor imbalance of its own ([Section 3](#hardware)). The accelerometer alone provides a complete signal for all three trained fault classes; RPM was only ever meant as a secondary correlating signal. A working implementation is preserved on a separate branch.
-- **HC-05 Bluetooth bring-up** (Group F in the pre-capstone mini-project sequence) was never used, planned for integration, or placed on the capstone's critical path. It exists only as an isolated bring-up exercise in the separate practice repository and has no bearing on SpinDoctor itself.
+- **HC-05 Bluetooth bring-up** (Group F in the earlier mini-project sequence) was never used, planned for integration, or placed on the project's critical path. It exists only as an isolated bring-up exercise in the separate practice repository and has no bearing on SpinDoctor itself.
 
 ### Behavior on unseen fault combinations
 
-The classifier was trained on three mutually exclusive classes and has never seen simultaneous imbalance and obstruction. [Section 14](#proof-of-work)'s combined test showed it responds to this with a meaningfully lower-confidence call (64%, versus 100% on every clean single-fault case) rather than a confidently wrong one, this is treated here as expected, reasonable behavior for a model outside its training distribution, not a defect to fix, but it's worth noting this is the only fault combination actually tested against, other unseen combinations or intermediate/borderline physical states haven't been characterized.
+The classifier was trained on three mutually exclusive classes and has never seen simultaneous imbalance and obstruction. [Section 14](#proof-of-work)'s combined test showed it responds to this with a meaningfully lower-confidence call (64%, versus 92-100% on single-fault cases) rather than a confidently wrong one, this is treated here as expected, reasonable behavior for a model outside its training distribution, not a defect to fix, but it's worth noting this is the only fault combination actually tested against, other unseen combinations or intermediate/borderline physical states haven't been characterized.
 markdown
 ## Repository Structure
 
@@ -683,7 +683,7 @@ This section is written for a reviewer who wants to reproduce or inspect the sys
 2. Import as an existing project (CubeIDE will pick up the `.ioc` file and generated sources automatically).
 3. Connect the STM32F407G-DISC1 via its onboard ST-LINK (USB Mini-B, `CN1`), with the `CN3` jumpers in the default ON position ([Section 3](#hardware)) so the onboard ST-LINK targets the on-board STM32F407VGT6.
 4. Build and flash directly from CubeIDE (Run > Debug, or the flash/download toolbar button).
-5. Open a serial terminal (minicom, PuTTY, or similar) on the ST-LINK's virtual COM port at **460800 baud, 8N1**, no flow control, to see live `InferenceTask` output and access the capture menu ([Section 8](#data-capture-pipeline)).
+5. Open a serial terminal (minicom, PuTTY, or similar) on the ST-LINK's virtual COM port at **115200 baud, 8N1**, no flow control, to see live `InferenceTask` output and access the capture menu ([Section 8](#data-capture-pipeline)).
 
 **Not independently verified in this section:** the exact CubeIDE version dependency and whether a from-scratch import reproduces the `.ioc`-generated stack sizes exactly as tuned in [Section 5](#firmware-architecture-stm32-side) without any manual regeneration step. If you hit a mismatch here, the `.ioc` file is the source of truth to check against, not the generated headers.
 

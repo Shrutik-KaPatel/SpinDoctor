@@ -46,7 +46,7 @@ It detects three states in real time: **healthy**, **blade imbalance**, and **ob
 
 ## 🎯 What It Does
 
-A microcontroller mounted directly on a fan reads vibration (3-axis accelerometer) and temperature 400 times a second, runs a machine learning model on that data **on the chip itself**, and instantly knows if the fan is:
+A microcontroller mounted directly on a fan reads vibration (3-axis accelerometer) 400 times a second, and temperature every 3 seconds. It runs a machine learning model on the vibration data **on the chip itself**, and instantly knows if the fan is:
 
 | State | Meaning |
 |---|---|
@@ -54,7 +54,7 @@ A microcontroller mounted directly on a fan reads vibration (3-axis acceleromete
 | ![Imbalanced](https://img.shields.io/badge/IMBALANCED-D4A72C?style=for-the-badge) | A blade is off-balance, an early warning sign before real damage |
 | ![Obstructed](https://img.shields.io/badge/OBSTRUCTED-CC0000?style=for-the-badge) | Something is blocking or dragging on the fan |
 
-No internet connection is needed for this detection to work, it happens entirely on the embedded chip in real time. Once a fault is detected, a second chip (ESP32) picks up the result over WiFi, asks an AI language model (Gemini) to explain what's happening in plain English, logs it, and streams it to a live web dashboard with a real-time animated "digital twin" of the fan.
+No internet connection is needed for this detection to work, it happens entirely on the embedded chip in real time. Once a fault is detected, a second chip (ESP32) receives the result over UART, connects over WiFi, asks an AI language model (Gemini) to explain what's happening in plain English, logs it, and streams it to a live web dashboard with a real-time animated "digital twin" of the fan.
 
 <div align="center">
 
@@ -70,7 +70,7 @@ No internet connection is needed for this detection to work, it happens entirely
 
 > **Built solo. Built from scratch. Debugged for real.**
 
-This was built as a solo capstone project to prove hands-on depth across the full embedded-to-cloud AI stack, not to follow a tutorial. Every layer here was built and debugged from scratch: bare-metal peripheral drivers, a real-time operating system, an on-device machine learning pipeline, a wireless gateway, and a cloud integration, wired together into one working system.
+This was built as a solo personal project to prove hands-on depth across the full embedded-to-cloud AI stack, not to follow a tutorial. Every layer here was built and debugged from scratch: bare-metal peripheral drivers, a real-time operating system, an on-device machine learning pipeline, a wireless gateway, and a cloud integration, wired together into one working system.
 
 The project went through real engineering iteration along the way:
 
@@ -88,7 +88,7 @@ The project went through real engineering iteration along the way:
 |---|---|
 | 🔧 **Embedded C / Bare-Metal** | Custom SPI+DMA driver for a 3-axis accelerometer at 400Hz, bit-banged microsecond-precision protocol for a temperature sensor, interrupt-driven UART with DMA-safe transmission |
 | ⏱️ **Real-Time OS Design (FreeRTOS)** | 5-task priority architecture, mutex-protected shared state, semaphore-based inter-task signaling, watchdog-based fault recovery |
-| 🧠 **On-Device Machine Learning (TinyML)** | Full pipeline from raw sensor capture to trained classifier to on-chip inference, model runs in under 3KB of RAM/flash with sub-millisecond inference time |
+| 🧠 **On-Device Machine Learning (TinyML)** | Full pipeline from raw sensor capture to trained classifier to on-chip inference, model uses about 1.8KB of RAM and 2.9KB of flash |
 | 🔍 **Systematic Debugging** | Found and fixed a silent, hard-to-reproduce reset bug (a stack overflow with no visible crash) using a hardware debugger and live call-stack inspection, not trial and error |
 | 📡 **Embedded Networking / IoT** | WiFi gateway on a second microcontroller, structured data handoff between two chips, REST API integration with a cloud LLM |
 | ☁️ **Cloud & Backend Integration** | Google Sheets used as a lightweight backend via Apps Script, event-driven logging design to stay within API quotas |
@@ -101,7 +101,7 @@ The project went through real engineering iteration along the way:
 ## 🎬 See It In Action
 
 <p align="center">
-  <img src="Docs/Images/2O.png" alt="SpinDoctor detecting an obstruction fault in real time" width="700"/>
+  <img src="Docs/Images/Obstruction_Live.png" alt="SpinDoctor detecting an obstruction fault in real time" width="700"/>
   <br/><sub>⚡ <b>Live classification:</b> obstruction detected, confidence and temperature shown in real time</sub>
 </p>
 
@@ -137,8 +137,8 @@ Two chips split the work deliberately: the STM32 handles everything time-sensiti
 | Metric | Value |
 |---|---|
 | 📈 **Sensor sampling rate** | 400 Hz (3-axis vibration) |
-| 💾 **On-device model size** | Under 3 KB (RAM + flash combined) |
-| ⚡ **Inference time** | ~0.3 ms per classification |
+| 💾 **On-device model size** | ~1.8 KB RAM, ~2.9 KB flash |
+| ⚡ **Classification rate** | One result per 64-sample window, about every 160 ms |
 | 🎯 **Fault classes detected** | 3 (healthy, imbalance, obstruction) |
 | ✅ **Test scenarios validated** | 10 (3 speeds × 3 fault classes, + 1 combined-fault test) |
 | ☁️ **Cloud dependency for detection** | None, fully on-device |
@@ -154,11 +154,11 @@ Two chips split the work deliberately: the STM32 handles everything time-sensiti
 
 [![Dashboard](https://img.shields.io/badge/🔴_Live_Dashboard-Visit-CC0000?style=for-the-badge)](https://shrutik-kapatel.github.io/SpinDoctor/)
 [![Writeup](https://img.shields.io/badge/📘_Technical_Writeup-Read-1F6FEB?style=for-the-badge)](TECHNICAL.md)
-[![LinkedIn](https://img.shields.io/badge/💼_LinkedIn-Connect-0A66C2?style=for-the-badge)](your-linkedin-url-here)
-[![Portfolio](https://img.shields.io/badge/📧_Portfolio_/_Contact-Reach_Out-2EA043?style=for-the-badge)](your-portfolio-url-here)
+[![LinkedIn](https://img.shields.io/badge/💼_LinkedIn-Connect-0A66C2?style=for-the-badge)](https://linkedin.com/in/shrutik-ka-patel-43aa661aa)
+[![Portfolio](https://img.shields.io/badge/📧_Portfolio_/_Contact-Reach_Out-2EA043?style=for-the-badge)](https://shrutik-kapatel.github.io/)
 
 </div>
 
 ---
 
-<p align="center"><sub>Built solo by Shrutik Ka Patel as a capstone embedded systems + AI project.</sub></p>
+<p align="center"><sub>Built solo by Shrutik Ka Patel as a personal embedded systems + AI project.</sub></p>

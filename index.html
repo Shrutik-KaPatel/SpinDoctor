@@ -543,7 +543,7 @@
     <h2>Digital Twin &mdash; Live Fan Mirror</h2>
     <div class="chart-wrap">
       <div id="fault-chart-3d"></div>
-      <div class="twin-status live" id="twin-status"><span class="ts-icon" id="twin-status-icon">&#9679;</span><span id="twin-status-text">LIVE</span></div>
+      <div class="twin-status offline" id="twin-status"><span class="ts-icon" id="twin-status-icon">&#9679;</span><span id="twin-status-text">CONNECTING</span></div>
       <div class="axis-overlay pct-100">blade color + motion = current state</div>
       <div class="axis-overlay pct-0">smooth spin = healthy &middot; wobble = imbalance &middot; stutter = obstruction</div>
       <div class="axis-overlay t-now">outer halo = last 100 readings &middot; &#9660; newest</div>
@@ -715,12 +715,13 @@ async function pollLive() {
     setProb('prob-imbalance', latest.imbalance);
     setProb('prob-obstruction', latest.obstruction);
 
-    document.getElementById('sysline').innerHTML =
-      'TELEMETRY LINK <span class="ok">ACTIVE</span> // STM32 CORE // NANOEDGE SVM // ' +
+    document.getElementById('sysline').innerHTML = (fcOnline
+      ? 'TELEMETRY LINK <span class="ok">ACTIVE</span> // STM32 CORE // NANOEDGE CNN // '
+      : 'TELEMETRY LINK OFFLINE // LAST READING ' + formatStamp(latest.ts).toUpperCase() + ' // NANOEDGE CNN // ') +
       buffer.length + ' READINGS BUFFERED';
     liveStatus.textContent = fcOnline
       ? 'link active - last update ' + new Date().toLocaleTimeString()
-      : 'OFFLINE - no new data for ' + Math.round(dataAgeMs / 1000) + 's (last reading ' + latest.ts.toLocaleTimeString() + ')';
+      : 'OFFLINE - last reading ' + formatStamp(latest.ts);
 
     if (latest.ts.getTime() !== lastLiveTimestampMs) {
       lastLiveTimestampMs = latest.ts.getTime();
@@ -732,6 +733,7 @@ async function pollLive() {
     renderAnalytics(buffer);
   } catch (err) {
     liveStatus.textContent = 'live fetch failed: ' + err.message;
+    if (!lastKnownReading) setTwinStatus('offline', 'NO SIGNAL');
   }
 }
 
@@ -833,6 +835,11 @@ function computeUptime(historyRows) {
   return 'no faults';
 }
 
+function formatStamp(d) {
+  return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) +
+    ' ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
 function formatDuration(ms) {
   const totalMin = Math.max(0, Math.floor(ms / 60000));
   const h = Math.floor(totalMin / 60);
@@ -903,7 +910,7 @@ function renderAnalytics(buffer) {
     ? '\u26a0 SENSOR GLITCH SUSPECTED: implausible temp jump'
     : '';
 
-  document.getElementById('uptime').textContent = computeUptime(window.historyRows);
+  document.getElementById('uptime').textContent = fcOnline ? computeUptime(window.historyRows) : '--';
 
   renderFaultChart(buffer);
   renderStateReadout(buffer);
@@ -1164,7 +1171,7 @@ function renderStateReadout(buffer) {
   }
 
   const prefix = fcOnline ? '' :
-    'FAN OFFLINE - showing last known data (' + latest.ts.toLocaleTimeString() + ') \u00b7 ';
+    'FAN OFFLINE - showing last known data (' + formatStamp(latest.ts) + ') \u00b7 ';
   el.textContent = prefix + buffer.length + ' readings \u00b7 ' + spanLabel + ' \u00b7 ' + trend +
     ' \u00b7 last: ' + (latest.confidence * 100).toFixed(0) + '% ' + latest.cls;
 }
